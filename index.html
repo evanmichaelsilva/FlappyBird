@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UFO Flap</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101126;
+      color: #f5f4ff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse at 50% 0%, #27204f 0, transparent 55%),
+        #101126;
+    }
+
+    main {
+      width: min(940px, 100%);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      color: #73f5ff;
+      letter-spacing: 0.08em;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      border: 2px solid #6b56c8;
+      border-radius: 12px;
+      background: #171735;
+      box-shadow: 0 0 32px #563dd455;
+      touch-action: manipulation;
+    }
+
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 16px;
+      color: #111126;
+      background: #73f5ff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #a4fbff;
+    }
+
+    .hint {
+      color: #c4c2df;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>UFO Flap</h1>
+    <canvas id="game" width="900" height="420" aria-label="UFO Flap game"></canvas>
+    <div class="controls">
+      <span class="hint">Flap with Space, ↑, W, click, or tap.</span>
+      <button id="restart" type="button">Restart</button>
+    </div>
+  </main>
+
+  <script>
+    "use strict";
+
+    const canvas = document.querySelector("#game");
+    const ctx = canvas.getContext("2d");
+    const restartButton = document.querySelector("#restart");
+
+    const width = 900;
+    const height = 420;
+    const floorY = 350;
+    const playerSize = 34;
+    const pipeWidth = 72;
+    const pipeGap = 155;
+    const gravity = 1350;
+    const flapSpeed = 460;
+
+    let playerX = 150;
+    let playerY = height / 2;
+    let playerVy = 0;
+    let pipes = [];
+    let score = 0;
+    let nextPipeX = width + 220;
+    let started = false;
+    let gameOver = false;
+    let lastTime = performance.now();
+
+    function reset() {
+      playerY = height / 2;
+      playerVy = 0;
+      pipes = [];
+      score = 0;
+      nextPipeX = width + 220;
+      gameOver = false;
+      started = true;
+      lastTime = performance.now();
+    }
+
+    function flap() {
+      if (!started || gameOver) {
+        reset();
+      }
+      playerVy = -flapSpeed;
+    }
+
+    function addPipe(x) {
+      const gapTop = 45 + Math.floor(Math.random() * (floorY - pipeGap - 35 - 45 + 1));
+      pipes.push({
+        x,
+        gapTop,
+        gapBottom: gapTop + pipeGap,
+        scored: false
+      });
+    }
+
+    function overlaps(a, b) {
+      return a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y;
+    }
+
+    function update(dt) {
+      const speed = 230 + Math.min(score * 4, 80);
+      playerVy += gravity * dt;
+      playerY += playerVy * dt;
+
+      for (const pipe of pipes) {
+        pipe.x -= speed * dt;
+        if (!pipe.scored && pipe.x + pipeWidth < playerX) {
+          pipe.scored = true;
+          score += 1;
+        }
+      }
+
+      pipes = pipes.filter((pipe) => pipe.x + pipeWidth > -10);
+
+      nextPipeX -= speed * dt;
+      while (nextPipeX < width + 100) {
+        addPipe(nextPipeX);
+        nextPipeX += 260 + Math.floor(Math.random() * 71);
+      }
+
+      if (playerY < 0 || playerY + playerSize > floorY) {
+        gameOver = true;
+      }
+
+      const playerBox = {
+        x: playerX + 4,
+        y: playerY + 4,
+        width: playerSize - 8,
+        height: playerSize - 8
+      };
+
+      for (const pipe of pipes) {
+        const upperPipe = {
+          x: pipe.x,
+          y: 0,
+          width: pipeWidth,
+          height: pipe.gapTop + 4
+        };
+        const lowerPipe = {
+          x: pipe.x,
+          y: pipe.gapBottom - 4,
+          width: pipeWidth,
+          height: floorY - pipe.gapBottom + 4
+        };
+
+        if (overlaps(playerBox, upperPipe) || overlaps(playerBox, lowerPipe)) {
+          gameOver = true;
+          break;
+        }
+      }
+    }
+
+    function drawCloud(cloudX, cloudY) {
+      ctx.fillStyle = "#d9f6f7";
+      ctx.beginPath();
+      ctx.ellipse(cloudX + 31, cloudY + 12, 31, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(cloudX + 28, cloudY + 2, 15, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawPipe(pipe) {
+      const right = pipe.x + pipeWidth;
+      const gapTop = pipe.gapTop;
+      const gapBottom = pipe.gapBottom;
+
+      ctx.fillStyle = "#42bd59";
+      ctx.strokeStyle = "#187a3b";
+      ctx.lineWidth = 3;
+
+      ctx.fillRect(pipe.x + 6, 0, pipeWidth - 12, gapTop - 16);
+      ctx.strokeRect(pipe.x + 6, 0, pipeWidth - 12, gapTop - 16);
+      ctx.fillRect(pipe.x, gapTop - 20, pipeWidth, 22);
+      ctx.strokeRect(pipe.x, gapTop - 20, pipeWidth, 22);
+
+      ctx.fillRect(pipe.x, gapBottom - 2, pipeWidth, 22);
+      ctx.strokeRect(pipe.x, gapBottom - 2, pipeWidth, 22);
+      ctx.fillRect(pipe.x + 6, gapBottom + 16, pipeWidth - 12, floorY - gapBottom - 16);
+      ctx.strokeRect(pipe.x + 6, gapBottom + 16, pipeWidth - 12, floorY - gapBottom - 16);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#72cbe8";
+      ctx.fillRect(0, 0, width, floorY);
+
+      for (const [cloudX, cloudY] of [[95, 78], [365, 125], [655, 66], [825, 185]]) {
+        drawCloud(cloudX, cloudY);
+      }
+
+      for (const pipe of pipes) {
+        drawPipe(pipe);
+      }
+
+      ctx.beginPath();
+      ctx.ellipse(
+        playerX + playerSize / 2,
+        playerY + playerSize / 2,
+        playerSize / 2 - 1,
+        playerSize / 2 - 3,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fillStyle = "#ffd34e";
+      ctx.strokeStyle = "#9b641f";
+      ctx.lineWidth = 2;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(playerX + 23, playerY + 13.5, 4, 4.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "white";
+      ctx.strokeStyle = "#714920";
+      ctx.lineWidth = 1;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(playerX + 24.5, playerY + 14, 1.5, 2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#24232c";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.ellipse(playerX + 12.5, playerY + 23.5, 5.5, 4.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff1a6";
+      ctx.strokeStyle = "#b77c28";
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(playerX + 28, playerY + 19);
+      ctx.lineTo(playerX + 39, playerY + 22);
+      ctx.lineTo(playerX + 28, playerY + 25);
+      ctx.closePath();
+      ctx.fillStyle = "#ff8b38";
+      ctx.strokeStyle = "#a94e27";
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#d6b66e";
+      ctx.fillRect(0, floorY, width, height - floorY);
+      ctx.fillStyle = "#77c84c";
+      ctx.fillRect(0, floorY, width, 12);
+      ctx.strokeStyle = "#559f3d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, floorY + 12);
+      ctx.lineTo(width, floorY + 12);
+      ctx.stroke();
+
+      ctx.fillStyle = "white";
+      ctx.font = "bold 28px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(String(score), width / 2, 38);
+      ctx.textAlign = "left";
+
+      if (!started || gameOver) {
+        ctx.fillStyle = "#182733cc";
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.fillStyle = "#fff2a1";
+        ctx.textAlign = "center";
+        ctx.font = "bold 28px Arial";
+        ctx.fillText(gameOver ? "GAME OVER" : "UFO FLAP", width / 2, 175);
+
+        ctx.fillStyle = "#f5f4ff";
+        ctx.font = "14px Arial";
+        ctx.fillText(
+          gameOver
+            ? `Score: ${score}  |  Tap or press Space to try again`
+            : "Tap, click, or press Space to flap through the pipes",
+          width / 2,
+          215
+        );
+        ctx.textAlign = "left";
+      }
+    }
+
+    function frame(time) {
+      const dt = Math.min((time - lastTime) / 1000, 0.033);
+      lastTime = time;
+
+      if (started && !gameOver) {
+        update(dt);
+      }
+
+      draw();
+      requestAnimationFrame(frame);
+    }
+
+    const heldKeys = new Set();
+
+    window.addEventListener("keydown", (event) => {
+      const key = event.key.toLowerCase();
+      if (![" ", "arrowup", "w"].includes(key)) {
+        return;
+      }
+      event.preventDefault();
+      if (heldKeys.has(key)) {
+        return;
+      }
+      heldKeys.add(key);
+      flap();
+    });
+
+    window.addEventListener("keyup", (event) => {
+      heldKeys.delete(event.key.toLowerCase());
+    });
+
+    canvas.addEventListener("pointerdown", flap);
+    restartButton.addEventListener("click", reset);
+
+    draw();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
